@@ -17,7 +17,22 @@ export function takeInitData(location: { hash: string }, history?: { replaceStat
   return data;
 }
 
-export type MiniAppCode = { code: string; serverKey: string; owner: boolean };
+/**
+ * The initData of this launch, kept for one sign-in: a saved key the agent refuses (the owner revoked the device)
+ * signs in anew through Telegram once, not in a loop, and not after the five minutes the agent accepts it for.
+ */
+export function initDataSlot(initData: string | null): { take(): string | null } {
+  let left = initData;
+  return {
+    take(): string | null {
+      const got = left;
+      left = null;
+      return got;
+    },
+  };
+}
+
+export type MiniAppCode ={ code: string; serverKey: string; owner: boolean };
 
 /** Asks the agent for a code with the initData and the public key of this browser. */
 export async function askCode(initData: string, publicPem: string, fetchFn: typeof fetch = fetch): Promise<MiniAppCode | string> {

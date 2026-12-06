@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askCode, takeInitData } from '../src/miniapp.js';
+import { askCode, initDataSlot, takeInitData } from '../src/miniapp.js';
 
 describe('takeInitData', () => {
   it('takes the signed initData out of the fragment and wipes the fragment', () => {
@@ -33,5 +33,14 @@ describe('askCode', () => {
   it('passes the error of the agent on', async () => {
     const fake = (() => Promise.resolve(new Response(JSON.stringify({ error: 'unknown' }), { status: 403 }))) as typeof fetch;
     expect(await askCode('init', 'PEM', fake)).toBe('unknown');
+  });
+});
+
+describe('initDataSlot', () => {
+  it('gives the initData of the launch once: a refused saved key may sign in anew with it, a second refusal may not', () => {
+    const slot = initDataSlot('query_id=1&hash=abc');
+    expect(slot.take()).toBe('query_id=1&hash=abc');
+    expect(slot.take()).toBeNull();
+    expect(initDataSlot(null).take()).toBeNull();
   });
 });

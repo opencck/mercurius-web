@@ -8,7 +8,7 @@ import { Connection } from './connection.js';
 import { generateKey, parseInvite, publicPem } from './device.js';
 import { clear, load, save, type Saved } from './keystore.js';
 import { browserDial } from './link.js';
-import { askCode, takeInitData } from './miniapp.js';
+import { askCode, initDataSlot, takeInitData } from './miniapp.js';
 
 // The web app: the shared components of mercurius-ui over a link of this browser as a chat device
 // (spec: brief/connections.md#веб-приложение, main repository).
@@ -27,6 +27,8 @@ const signInNotice = ref('');
 const projects = ref<Project[]>([]);
 const chats = ref<Chat[]>([]);
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
+// the Telegram launch of this page: a refused saved key signs in anew with it, once
+let launch = initDataSlot(null);
 
 function clearSession(): void {
   lines.value = [];
@@ -44,7 +46,13 @@ const connection = new Connection(() => { throw new Error('a dial is given per s
       lines.value = notSent(lines.value);
     }
     if (next === 'refused') {
-      void forget(t('state.refused'));
+      void forget(t('state.refused')).then(async () => {
+        const initData = launch.take();
+        if (initData !== null) {
+          signInNotice.value = '';
+          await miniApp(initData);
+        }
+      });
     }
     if (next === 'online' && !waiting.value) {
       connection.send({ type: 'projects' });
@@ -150,12 +158,15 @@ onMounted(async () => {
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   }
-  const initData = takeInitData(location, history);
+  launch = initDataSlot(takeInitData(location, history));
   const saved = await load();
   if (saved !== null) {
     connect(saved);
-  } else if (initData !== null) {
-    await miniApp(initData);
+  } else {
+    const initData = launch.take();
+    if (initData !== null) {
+      await miniApp(initData);
+    }
   }
 });
 
