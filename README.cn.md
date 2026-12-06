@@ -1,0 +1,33 @@
+# mercurius-web
+
+[English](README.md) | [Русский](README.ru.md) | **中文**
+
+你自己的 [Mercurius](https://github.com/opencck/mercurius) 代理的网页应用：与桌面客户端相同，可在浏览器中使用，可作为可安装的 PWA，也可作为 Telegram Mini App。它在代理自己的地址上打开。
+
+## 登录
+
+- **在浏览器中：** 在服务器上运行 `docker compose exec app php bin/desktop-code.php`，粘贴它打印的 `mdc1.` 行（10 分钟内有效，只能使用一次）。
+- **在 Telegram 中：** 通过机器人的菜单按钮打开应用。Telegram 会证明你的账户；代理所有者立即进入，参与者的浏览器需等待所有者批准。
+
+浏览器使用 WebCrypto 生成自己的设备密钥。私钥无法导出：它保存在浏览器（IndexedDB）中，只用于签名。**退出** 会删除它；所有者可在 `/machine` 中断开设备。
+
+## 如何提供
+
+代理核心只把应用的文件（`/`、`/assets/*`、清单、service worker、图标）转发给此容器，并自行设置安全头（严格的内容安全策略；只允许 Telegram Web 嵌入框架）。Service worker 只缓存应用自己的文件，不触碰代理的其他路径。不从其他网站加载任何内容：没有 Telegram 脚本，字体和图标已打包。
+
+## 运行
+
+它是 Mercurius 安装的一个模块，配置文件 `web`，默认启用（`COMPOSE_PROFILES=web`）。开发：
+
+```
+npm ci
+npm run dev
+npm run check    # 类型、ESLint、测试
+npm run build
+```
+
+共享组件来自 [mercurius-ui](https://github.com/opencck/mercurius-ui)，按提交固定。
+
+## 许可证
+
+MIT——见 [LICENSE](LICENSE)。
