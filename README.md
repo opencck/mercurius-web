@@ -9,11 +9,11 @@ browser, as an installable PWA, and as a Telegram Mini App. It opens on the agen
 
 - **In a browser:** on the server run `docker compose exec app php bin/desktop-code.php` and paste the `mdc1.` line it
   prints (valid 10 minutes, once).
-- **In Telegram:** open the app with the bot's menu button. Telegram vouches for your account; the agent's owner gets
-  in at once, a participant's browser waits for the owner's approval.
+- **In Telegram:** open the app with the bot's menu button. Telegram vouches for your account; the agent owner gets
+  in at once, a member's browser waits for the agent owner's approval.
 
 The browser makes its own device key with WebCrypto. The private key cannot be exported: it stays in the browser
-(IndexedDB) and only signs. **Sign out** deletes it; the owner disconnects a device in `/machine`.
+(IndexedDB) and only signs. **Sign out** deletes it; the agent owner disconnects a device in `/machine`.
 
 ## How it is served
 
@@ -24,7 +24,7 @@ sites: no Telegram script, fonts and icons are bundled.
 
 ## Run
 
-It is a service of the Mercurius installation, profile `web`, on by default (`COMPOSE_PROFILES=web`). Develop:
+It is a service of the Mercurius instance, profile `web`, on by default (`COMPOSE_PROFILES=web`). Develop:
 
 ```
 npm ci
