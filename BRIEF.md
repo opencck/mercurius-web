@@ -9,7 +9,7 @@
 В приложении:
 
 - вход устройством с ролью `chat` по `/connect/ws`: строка `mdc1.` от команды на сервере или код Mini App;
-- ключ устройства — P-256 WebCrypto, закрытый ключ неизвлекаемый, в IndexedDB; закреплённый ключ сервера;
+- ключ устройства — P-256 WebCrypto, закрытый ключ неизвлекаемый, в IndexedDB; закреплённый ключ экземпляра;
 - личный чат, чаты, проекты — компоненты [`mercurius-ui`](https://github.com/opencck/mercurius-ui);
 - PWA: манифест и service worker только для своих файлов.
 
@@ -21,9 +21,9 @@
 | Путь | Что делает |
 |---|---|
 | `src/device.ts` | P-256 на WebCrypto: ключ, PEM, отпечаток, подпись (r‖s ↔ DER), аудитория, строка `mdc1.`; по образцам `mercurius-connect` |
-| `src/link.ts` | Ссылка по `/connect/ws`: рукопожатие (сначала закреплённый ключ сервера), JSON-RPC `chat.frame`/`chat.send`, статус `pending` |
+| `src/link.ts` | Ссылка по `/connect/ws`: рукопожатие (сначала закреплённый ключ экземпляра), JSON-RPC `chat.frame`/`chat.send`, статус `pending` |
 | `src/connection.ts` | Повтор соединения — та же логика, что у клиента для рабочего стола |
-| `src/keystore.ts` | IndexedDB: пара ключей и ключ сервера; `navigator.storage.persist()` |
+| `src/keystore.ts` | IndexedDB: пара ключей и ключ экземпляра; `navigator.storage.persist()` |
 | `src/miniapp.ts` | `initData` из `#tgWebAppData`, стирание фрагмента, `POST /web/telegram` без куки |
 | `src/App.vue` | Вход, ожидание одобрения, оболочка и разделы из `mercurius-ui` |
 | `public/sw.js` | Service worker: файлы `/assets` из кэша, страница — из сети с кэшем на случай без сети; остальное не трогает |
