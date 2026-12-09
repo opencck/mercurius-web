@@ -17,7 +17,7 @@
 
 ## 运行
 
-它是 Mercurius 安装的一个模块，配置文件 `web`，默认启用（`COMPOSE_PROFILES=web`）。开发：
+它是 Mercurius 安装的一个服务，配置文件 `web`，默认启用（`COMPOSE_PROFILES=web`）。开发：
 
 ```
 npm ci

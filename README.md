@@ -24,7 +24,7 @@ sites: no Telegram script, fonts and icons are bundled.
 
 ## Run
 
-It is a module of the Mercurius installation, profile `web`, on by default (`COMPOSE_PROFILES=web`). Develop:
+It is a service of the Mercurius installation, profile `web`, on by default (`COMPOSE_PROFILES=web`). Develop:
 
 ```
 npm ci

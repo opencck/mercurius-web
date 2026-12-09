@@ -1,6 +1,6 @@
 # BRIEF — mercurius-web
 
-Веб-приложение Меркурия: браузер, PWA, Telegram Mini App. Модуль-сервис (`services/web/` основного репозитория,
+Веб-приложение Меркурия: браузер, PWA, Telegram Mini App. Сервис (`services/web/` основного репозитория,
 профиль compose `web`, включён по умолчанию). Решения подсистемы — в спецификации основного репозитория:
 [веб-приложение](https://github.com/opencck/mercurius/blob/master/brief/connections.md#веб-приложение).
 
