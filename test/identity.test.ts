@@ -132,17 +132,19 @@ describe('webDial', () => {
     link.close();
   });
 
-  it('holds a device that waits for the owner without opening it to the protocol', async () => {
+  it('opens the link of a device that waits for the owner with status pending', async () => {
     const url = await agent((ws) => {
       setTimeout(() => ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'chats.changed', params: {} })), 30);
       setTimeout(() => ws.close(), 120);
     }, undefined, 'pending');
     const r = recorder();
+    const statuses: (string | undefined)[] = [];
     const ready: Ready[] = [];
-    webDial(await newDevice(v.server_fingerprint!), () => undefined, (x) => ready.push(x), WebSocket)(url, '', r.events);
+    webDial(await newDevice(v.server_fingerprint!), () => undefined, (x) => ready.push(x), WebSocket)(url, '', { ...r.events, open: (s) => statuses.push(s) });
     await r.closed;
     expect(ready.map(x => x.status)).toEqual(['pending']);
-    expect(r.seen).toEqual({ open: 0, messages: [], closed: [undefined] });
+    expect(statuses).toEqual(['pending']);
+    expect(r.seen.closed).toEqual([undefined]);
   });
 
   it('refuses an agent whose key is not the pinned one, before signing', async () => {

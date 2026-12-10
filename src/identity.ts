@@ -26,39 +26,8 @@ export const identityOf = (saved: Saved): DeviceIdentity => webCryptoIdentity(sa
  * @param onReady the agent let the device in; status "pending" — it waits for the owner's card
  */
 export function webDial(saved: Saved, enroll: () => string | undefined, onReady: (ready: Ready) => void, Socket: WebSocketConstructor = WebSocket): Dial {
-  return heldWhilePending(onReady, (ready) => deviceDial({
-    identity: identityOf(saved), openSocket: webSocketOpener(Socket), client: CLIENT, info: INFO, enroll, onReady: ready,
-  }));
-}
-
-/**
- * A device that waits for the owner's card is not served: a call would make the agent close the link, and the client
- * would dial again at once. So a pending link is held without opening it to the protocol; the agent closes it when
- * the owner decides, and the next dial is let in.
- * spec: brief/client-app.md#вход-в-клиентское-приложение (main repository)
- */
-export function heldWhilePending(onReady: (ready: Ready) => void, make: (onReady: (ready: Ready) => void) => Dial): Dial {
-  let pending = false;
-  const dial = make((ready) => {
-    pending = ready.status === 'pending';
-    onReady(ready);
-  });
-  return (url, key, events) => {
-    pending = false;
-    return dial(url, key, {
-      open: () => {
-        if (!pending) {
-          events.open();
-        }
-      },
-      message: (text) => {
-        if (!pending) {
-          events.message(text);
-        }
-      },
-      closed: (refused) => events.closed(refused),
-    });
-  };
+  // a pending device opens the link with status "pending": the protocol client sends nothing until it is approved
+  return deviceDial({ identity: identityOf(saved), openSocket: webSocketOpener(Socket), client: CLIENT, info: INFO, enroll, onReady });
 }
 
 /** The device endpoint of the agent this page came from. */

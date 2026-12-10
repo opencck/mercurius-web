@@ -6,7 +6,7 @@ import { AppShell, ProjectList, SignIn, t, useSettings } from '@opencck/mercuriu
 import type { View, ViewKind } from '@opencck/mercurius-ui';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import { own, personalChat } from '@opencck/mercurius-ui/state';
-import { CAPABILITIES, webCapabilities } from './capabilities.js';
+import { CAPABILITIES, loginWays, webCapabilities, type Capabilities } from './capabilities.js';
 import ChatPane from './components/ChatPane.vue';
 import ChatsPane from './components/ChatsPane.vue';
 import { entranceOf, newDevice, webDial } from './identity.js';
@@ -25,7 +25,9 @@ const settings = useSettings();
 // the Telegram launch of this page: taken from the address at once; a refused saved key signs in anew with it, once
 const initData = takeInitData(location, history);
 const launch = initDataSlot(initData);
-provide(CAPABILITIES, webCapabilities({ miniApp: initData !== null, oidc: false }));
+// what the agent offers is known once it answered: until then (and on any error) nothing of it
+const capabilities = ref<Capabilities>(webCapabilities({ miniApp: initData !== null, oidc: false }));
+provide(CAPABILITIES, capabilities);
 
 const signedIn = ref(false);
 const waiting = ref(false);
@@ -41,6 +43,8 @@ const agent = computed(() => session.value?.agent.value ?? null);
 const personal = computed(() => (agent.value?.member === null || agent.value === null ? null : personalChat(agent.value.member.id)));
 const openedChat = computed(() => (opened.value === null ? null : own(agent.value?.chats ?? {}, opened.value) ?? null));
 const projects = computed(() => Object.values(agent.value?.projects ?? {}));
+// the shell's badge has no word for a device waiting for the owner (the alert below says it): shown as connecting
+const shellState = computed(() => (agent.value === null || agent.value.connection === 'pending' ? 'connecting' : agent.value.connection));
 
 // the member's own chat is known after the hello: it is shown first
 watch(personal, (chat) => {
@@ -56,7 +60,6 @@ function connect(d: Saved, code?: string): void {
   const s = createSession({
     server: origin,
     dial: webDial(d, () => enroll, (ready) => {
-      waiting.value = ready.status === 'pending';
       s.usePolicy(ready.policy);
       if (enroll !== undefined) {
         enroll = undefined;
@@ -64,9 +67,8 @@ function connect(d: Saved, code?: string): void {
       }
     }),
     onState: (next) => {
-      if (next === 'online') {
-        waiting.value = false;
-      }
+      // a device that waits for the owner's card: the agent closes the link on the decision, the next one is served
+      waiting.value = next === 'pending';
       if (next === 'refused') {
         void forget(t('state.refused')).then(async () => {
           const once = launch.take();
@@ -162,6 +164,9 @@ async function download(chat: string, file: FileRef): Promise<void> {
 }
 
 onMounted(async () => {
+  void loginWays(origin).then((ways) => {
+    capabilities.value = webCapabilities({ miniApp: initData !== null, oidc: ways.oidc });
+  });
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   }
@@ -185,7 +190,7 @@ onUnmounted(() => session.value?.stop());
     <AppShell v-else-if="!signedIn || session === null || agent === null" :signed-in="false">
       <SignIn :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn" />
     </AppShell>
-    <AppShell v-else :server="origin" :state="agent.connection" :view="section" :mode="mode" @select="select" @sign-out="forget()" @update:mode="setMode">
+    <AppShell v-else :server="origin" :state="shellState" :view="section" :mode="mode" @select="select" @sign-out="forget()" @update:mode="setMode">
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
       <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
       <template v-if="!waiting">
