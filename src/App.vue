@@ -1,111 +1,95 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, ChatList, ChatView, ProjectList, SignIn, applyFrame, notSent, sent, t } from '@opencck/mercurius-ui';
-import type { Chat, ConnectionState, Line, Project, ServerFrame, View } from '@opencck/mercurius-ui';
-import { Connection } from './connection.js';
-import { generateKey, parseInvite, publicPem } from './device.js';
+import { AppShell, ProjectList, SignIn, t, useSettings } from '@opencck/mercurius-ui';
+import type { View, ViewKind } from '@opencck/mercurius-ui';
+import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
+import { own, personalChat } from '@opencck/mercurius-ui/state';
+import { CAPABILITIES, webCapabilities } from './capabilities.js';
+import ChatPane from './components/ChatPane.vue';
+import ChatsPane from './components/ChatsPane.vue';
+import { entranceOf, newDevice, webDial } from './identity.js';
+import { createImages, originFetch } from './images.js';
 import { clear, load, save, type Saved } from './keystore.js';
-import { browserDial } from './link.js';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
+import { createSession, type Session } from './session.js';
 
-// The web app: the shared components of mercurius-ui over a link of this browser as a chat device
-// (spec: brief/connections.md#веб-приложение, main repository).
+// The web app: the shared shell, settings, protocol and state of mercurius-ui over this browser as a chat device.
+// spec: brief/client-app.md#носители-и-возможности (main repository)
+// spec: brief/connections.md#веб-приложение (main repository)
 const origin = location.origin;
-const entrance = origin.replace(/^http/, 'ws') + '/connect/ws';
+const entrance = entranceOf(origin);
+const settings = useSettings();
+
+// the Telegram launch of this page: taken from the address at once; a refused saved key signs in anew with it, once
+const initData = takeInitData(location, history);
+const launch = initDataSlot(initData);
+provide(CAPABILITIES, webCapabilities({ miniApp: initData !== null, oidc: false }));
 
 const signedIn = ref(false);
 const waiting = ref(false);
 const busy = ref('');
-const state = ref<ConnectionState>('idle');
-const view = ref<View>('private');
-const lines = ref<Line[]>([]);
-const typing = ref(false);
-const notice = ref('');
 const signInNotice = ref('');
-const projects = ref<Project[]>([]);
-const chats = ref<Chat[]>([]);
-let typingTimer: ReturnType<typeof setTimeout> | undefined;
-// the Telegram launch of this page: a refused saved key signs in anew with it, once
-let launch = initDataSlot(null);
+const section = ref<View>('private');
+const mode = ref<ViewKind>(settings.state.view);
+const opened = ref<string | null>(null);
+const session = shallowRef<Session | null>(null);
 
-function clearSession(): void {
-  lines.value = [];
-  projects.value = [];
-  chats.value = [];
-  notice.value = '';
-  typing.value = false;
-  clearTimeout(typingTimer);
-}
+const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin));
+const agent = computed(() => session.value?.agent.value ?? null);
+const personal = computed(() => (agent.value?.member === null || agent.value === null ? null : personalChat(agent.value.member.id)));
+const openedChat = computed(() => (opened.value === null ? null : own(agent.value?.chats ?? {}, opened.value) ?? null));
+const projects = computed(() => Object.values(agent.value?.projects ?? {}));
 
-const connection = new Connection(() => { throw new Error('a dial is given per start'); }, {
-  state: (next) => {
-    state.value = next;
-    if (next === 'offline' || next === 'refused' || next === 'idle') {
-      lines.value = notSent(lines.value);
-    }
-    if (next === 'refused') {
-      void forget(t('state.refused')).then(async () => {
-        const initData = launch.take();
-        if (initData !== null) {
-          signInNotice.value = '';
-          await miniApp(initData);
-        }
-      });
-    }
-    if (next === 'online' && !waiting.value) {
-      connection.send({ type: 'projects' });
-      connection.send({ type: 'chats' });
-    }
-  },
-  frame: (frame: ServerFrame) => {
-    switch (frame.type) {
-      case 'projects':
-        projects.value = frame.items;
-        return;
-      case 'chats':
-        chats.value = frame.items;
-        return;
-      case 'typing':
-        typing.value = true;
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => { typing.value = false; }, 6000);
-        return;
-      case 'answer':
-      case 'error':
-        notice.value = frame.type === 'answer' ? frame.text : frame.message;
-        return;
-      default:
-        typing.value = false;
-        lines.value = applyFrame(lines.value, frame);
-    }
-  },
-}, { later: (ms, fn) => { const id = setTimeout(fn, ms); return () => clearTimeout(id); } });
+// the member's own chat is known after the hello: it is shown first
+watch(personal, (chat) => {
+  if (chat !== null) {
+    void session.value?.open(chat);
+  }
+});
 
 /** Connects the device; a code — the first time, the device is saved once the agent let it in. */
 function connect(d: Saved, code?: string): void {
   let enroll = code;
   signedIn.value = true;
-  connection.start(entrance, '', browserDial(d, () => enroll, (status) => {
-    waiting.value = status === 'pending';
-    if (enroll !== undefined) {
-      enroll = undefined;
-      void save(d);
-    }
-  }));
-}
-
-async function newDevice(serverKey: string): Promise<Saved> {
-  const keys = await generateKey();
-  return { keys, publicPem: await publicPem(keys.publicKey), serverKey };
+  const s = createSession({
+    server: origin,
+    dial: webDial(d, () => enroll, (ready) => {
+      waiting.value = ready.status === 'pending';
+      s.usePolicy(ready.policy);
+      if (enroll !== undefined) {
+        enroll = undefined;
+        void save(d);
+      }
+    }),
+    onState: (next) => {
+      if (next === 'online') {
+        waiting.value = false;
+      }
+      if (next === 'refused') {
+        void forget(t('state.refused')).then(async () => {
+          const once = launch.take();
+          if (once !== null) {
+            signInNotice.value = '';
+            await miniApp(once);
+          }
+        });
+      }
+    },
+  });
+  session.value = s;
+  s.start(entrance);
 }
 
 async function forget(why = ''): Promise<void> {
-  connection.stop(false);
+  session.value?.stop();
+  session.value = null;
+  images.clear();
   signedIn.value = false;
   waiting.value = false;
-  clearSession();
+  opened.value = null;
+  section.value = 'private';
   signInNotice.value = why;
   await clear();
 }
@@ -137,53 +121,83 @@ async function miniApp(initData: string): Promise<void> {
   }
 }
 
-function send(text: string): Promise<boolean> {
-  if (!connection.send({ type: 'message', text })) {
-    return Promise.resolve(false);
+function select(next: View): void {
+  section.value = next;
+  opened.value = null;
+  if (next === 'chats') {
+    void session.value?.refreshChats();
+  } else if (next === 'projects') {
+    void session.value?.refreshProjects();
   }
-  lines.value = sent(lines.value, text);
-  return Promise.resolve(true);
 }
 
-function press(data: string, messageId: string): void {
-  connection.send({ type: 'callback', data, message_id: messageId });
+function openChat(chat: string): void {
+  opened.value = chat;
+  void session.value?.open(chat);
 }
 
-function refresh(): void {
-  connection.send({ type: 'projects' });
-  connection.send({ type: 'chats' });
+function setMode(next: ViewKind): void {
+  mode.value = next;
+  // the switch in the header is the choice the device remembers
+  settings.set('view', next);
+}
+
+/** A link of an answer opens in a new tab, only after the person agreed to leave for that address. */
+function openLink(url: string): void {
+  if (window.confirm(t('openLink') + '\n\n' + url)) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+/** A file of a chat: a one-time ticket of the agent; the answer is an attachment, so the browser saves it. */
+async function download(chat: string, file: FileRef): Promise<void> {
+  if (file.file === null || session.value === null) {
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = origin + await session.value.fileUrl(chat, file.file);
+  a.download = file.name;
+  a.rel = 'noopener';
+  a.click();
 }
 
 onMounted(async () => {
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   }
-  launch = initDataSlot(takeInitData(location, history));
   const saved = await load();
   if (saved !== null) {
     connect(saved);
   } else {
-    const initData = launch.take();
-    if (initData !== null) {
-      await miniApp(initData);
+    const once = launch.take();
+    if (once !== null) {
+      await miniApp(once);
     }
   }
 });
 
-onUnmounted(() => connection.stop(false));
+onUnmounted(() => session.value?.stop());
 </script>
 
 <template>
   <UApp>
     <div v-if="busy !== ''" class="flex min-h-screen items-center justify-center text-muted">{{ busy }}</div>
-    <SignIn v-else-if="!signedIn" :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn" />
-    <AppShell v-else :server="origin" :state="state" :view="view" @select="view = $event" @sign-out="forget()">
+    <AppShell v-else-if="!signedIn || session === null || agent === null" :signed-in="false">
+      <SignIn :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn" />
+    </AppShell>
+    <AppShell v-else :server="origin" :state="agent.connection" :view="section" :mode="mode" @select="select" @sign-out="forget()" @update:mode="setMode">
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
-      <UAlert v-if="notice !== ''" color="neutral" variant="subtle" :description="notice" close class="m-3" @update:open="notice = ''" />
+      <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
       <template v-if="!waiting">
-        <ChatView v-if="view === 'private'" :lines="lines" :typing="typing" :online="state === 'online'" :submit="send" @press="press" />
-        <ChatList v-else-if="view === 'chats'" :chats="chats" @refresh="refresh" />
-        <ProjectList v-else :projects="projects" @refresh="refresh" />
+        <template v-if="section === 'private'">
+          <ChatPane v-if="personal !== null" :session="session" :chat="personal" :title="t('privateChat')" can-write buttons :images="images" :open-link="openLink" :download="download" />
+          <p v-else class="p-4 text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
+        </template>
+        <template v-else-if="section === 'chats'">
+          <ChatPane v-if="opened !== null" :session="session" :chat="opened" :title="openedChat?.title ?? ''" :can-write="openedChat?.canWrite ?? false" :buttons="false" :images="images" :open-link="openLink" :download="download" @back="opened = null" />
+          <ChatsPane v-else :agent="agent" @open="openChat" @refresh="session.refreshChats()" />
+        </template>
+        <ProjectList v-else :projects="projects" @refresh="session.refreshProjects()" />
       </template>
     </AppShell>
   </UApp>
