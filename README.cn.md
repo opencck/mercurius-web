@@ -26,7 +26,9 @@ npm run check    # 类型、ESLint、测试
 npm run build
 ```
 
-共享组件来自 [mercurius-ui](https://github.com/opencck/mercurius-ui)，按提交固定。
+协议、状态、带设置的外壳以及回答的安全渲染来自 [mercurius-ui](https://github.com/opencck/mercurius-ui)，按提交固定；
+本应用只提供浏览器的密钥、套接字和视图。语言、主题和视图保存在设备上，在登录界面就已生效（在你选择之前为英文和深色）。
+回答中的链接只有在你确认后才会打开；图片只有在是聊天中的文件时才会显示。
 
 ## 许可证
 

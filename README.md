@@ -33,7 +33,11 @@ npm run check    # types, ESLint, tests
 npm run build
 ```
 
-Shared components come from [mercurius-ui](https://github.com/opencck/mercurius-ui), pinned by commit.
+The protocol, the state, the shell with its settings and the safe render of answers come from
+[mercurius-ui](https://github.com/opencck/mercurius-ui), pinned by commit; this app adds only the browser's key, its
+socket and its views. Language, theme and view are kept on the device and apply on the sign-in screen too (English
+and dark until you choose). A link in an answer opens only after you confirm it; a picture shows only when it is a
+file of the chat.
 
 ## License
 
