@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
-import type { ViewKind } from '@opencck/mercurius-ui';
+import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
+import type { ShellMode } from '@opencck/mercurius-ui';
 import { clearDrafts, createImages, createSession, type Session } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import type { Capabilities } from '@opencck/mercurius-ui/carrier';
@@ -32,7 +32,7 @@ const signedIn = ref(false);
 const waiting = ref(false);
 const busy = ref('');
 const signInNotice = ref('');
-const mode = ref<ViewKind>(settings.state.view);
+const mode = ref<ShellMode>(settings.state.view);
 const session = shallowRef<Session | null>(null);
 
 const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin));
@@ -110,10 +110,12 @@ async function miniApp(initData: string): Promise<void> {
   }
 }
 
-function setMode(next: ViewKind): void {
+function setMode(next: ShellMode): void {
   mode.value = next;
-  // the switch in the header is the choice the device remembers
-  settings.set('view', next);
+  // the view of the chats chosen in the header is the one the device remembers; the management is not a view at start
+  if (next !== 'manage') {
+    settings.set('view', next);
+  }
 }
 
 /** A link of an answer opens in a new tab, only after the person agreed in the dialog of the shared library. */
@@ -165,6 +167,7 @@ onUnmounted(() => session.value?.stop());
       <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
       <template v-if="!waiting">
         <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" />
+        <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
         <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" />
       </template>
     </AppShell>
