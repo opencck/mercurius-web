@@ -104,6 +104,27 @@ export function miniAppBridge(win: Win = window): MiniAppBridge {
   };
 }
 
+/** the launch of this tab, remembered for a reload (the fragment with initData is wiped at once) */
+const LAUNCH_KEY = 'mercurius.telegram';
+
+/**
+ * The launch of the Mini App in this tab: the one of the address, remembered for this tab; without one — the one
+ * remembered before a reload (an update of the app reloads the page, and the fragment is gone by then); null — this
+ * tab was never opened by Telegram. Only inside Telegram (`inTelegram`) is either used.
+ */
+export function tabLaunch(fresh: Launch | null, store: { getItem(k: string): string | null; setItem(k: string, v: string): void } | null): Launch | null {
+  try {
+    if (fresh !== null) {
+      store?.setItem(LAUNCH_KEY, JSON.stringify(fresh.themeParams));
+      return fresh;
+    }
+    const kept = store?.getItem(LAUNCH_KEY) ?? null;
+    return kept === null ? null : { themeParams: colorsOf(JSON.parse(kept)), startParam: null };
+  } catch {
+    return fresh;
+  }
+}
+
 /** The parameters of the launch in the fragment of the address; read before the fragment is wiped. */
 export type Launch = { themeParams: Record<string, string>; startParam: string | null };
 

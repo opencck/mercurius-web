@@ -16,7 +16,7 @@ import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
 import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
 import type { OfflineStore } from '@opencck/mercurius-ui/app';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
-import { inTelegram, launchOf, miniAppBridge, startChatOf, startMiniApp, telegramUserOf } from './telegram.js';
+import { inTelegram, launchOf, miniAppBridge, startChatOf, startMiniApp, tabLaunch, telegramUserOf } from './telegram.js';
 import { watchUpdates } from './update.js';
 
 // The web app: the shared shell, chat view, settings, protocol and state of mercurius-ui over this browser as a chat
@@ -32,7 +32,16 @@ const settings = useSettings();
 const telegramLaunch = launchOf(location);
 const initData = takeInitData(location, history);
 // the page runs in a Telegram client: only then is it a Mini App (a fragment alone can come with any link)
-const telegram = initData !== null && inTelegram(window, document.referrer);
+// a reload of the Mini App (an update of the app) has no fragment any more: the launch of this tab stands for it
+const sessionStore = ((): Storage | null => {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+})();
+const miniAppLaunch = inTelegram(window, document.referrer) ? tabLaunch(initData === null ? null : telegramLaunch, sessionStore) : null;
+const telegram = miniAppLaunch !== null;
 // the chat a link of the bot named (start_param of the initData); forgotten once the chat view used it
 const startChat = ref(telegram ? startChatOf(initData) : null);
 const launch = initDataSlot(initData);
@@ -243,8 +252,8 @@ let stopMiniApp: (() => void) | null = null;
 
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
-  if (telegram) {
-    stopMiniApp = startMiniApp(miniAppBridge(), telegramLaunch, {
+  if (miniAppLaunch !== null) {
+    stopMiniApp = startMiniApp(miniAppBridge(), miniAppLaunch, {
       setTheme: (theme) => settings.set('theme', theme),
       theme: () => settings.state.theme,
       canGoBack: () => canGoBack.value,

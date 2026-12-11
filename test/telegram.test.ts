@@ -176,3 +176,18 @@ describe('whether the page runs in Telegram', () => {
     expect(telegramUserOf(null)).toBeNull();
   });
 });
+
+describe('the launch of a tab of the Mini App', () => {
+  it('remembers the launch for a reload, and gives none to a tab Telegram never opened', async () => {
+    const { tabLaunch } = await import('../src/telegram.js');
+    const map = new Map<string, string>();
+    const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) };
+    expect(tabLaunch(null, store)).toBeNull();
+    expect(tabLaunch({ themeParams: { bg_color: '#ffffff' }, startParam: 'chat_ws_c1' }, store)?.startParam).toBe('chat_ws_c1');
+    // after a reload: the theme stays, the chat of the link does not open again
+    expect(tabLaunch(null, store)).toEqual({ themeParams: { bg_color: '#ffffff' }, startParam: null });
+    map.set('mercurius.telegram', '{broken');
+    expect(tabLaunch(null, store)).toBeNull();
+    expect(tabLaunch(null, null)).toBeNull();
+  });
+});

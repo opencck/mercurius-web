@@ -16,7 +16,7 @@ addWords({
     openLink: 'Open this address in a new tab?',
     update: 'A new version of the app is ready.',
     reload: 'Reload',
-    webHint: 'Paste the line printed by docker compose exec app php bin/desktop-code.php on the server. In Telegram, open the app from the bot\'s menu button instead.',
+    webHint: 'Paste the mdc1.… line the bot gives for /app, or the one bin/desktop-code.php prints on the server; or sign in through Telegram below. In Telegram itself, open the app from the bot\'s menu button.',
     waiting: 'This browser waits for the owner of the agent to approve it. Keep the page open.',
     miniAppSigningIn: 'Signing in with your Telegram account…',
     'error.otherAgent': 'This code is for another agent: open the address it names.',
