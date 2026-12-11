@@ -14,8 +14,9 @@ import { loginWays, webCapabilities } from './capabilities.js';
 import { originFetch, originPut } from './files.js';
 import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
 import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
+import type { OfflineStore } from '@opencck/mercurius-ui/app';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
-import { launchOf, miniAppBridge, startChatOf, startMiniApp } from './telegram.js';
+import { inTelegram, launchOf, miniAppBridge, startChatOf, startMiniApp, telegramUserOf } from './telegram.js';
 import { watchUpdates } from './update.js';
 
 // The web app: the shared shell, chat view, settings, protocol and state of mercurius-ui over this browser as a chat
@@ -30,13 +31,15 @@ const settings = useSettings();
 // refused saved key signs in anew with it, once
 const telegramLaunch = launchOf(location);
 const initData = takeInitData(location, history);
-// the chat a link of the bot named (start_param of the signed initData)
-const startChat = startChatOf(initData);
+// the page runs in a Telegram client: only then is it a Mini App (a fragment alone can come with any link)
+const telegram = initData !== null && inTelegram(window, document.referrer);
+// the chat a link of the bot named (start_param of the initData); forgotten once the chat view used it
+const startChat = ref(telegram ? startChatOf(initData) : null);
 const launch = initDataSlot(initData);
 // a return from Telegram OpenID Connect: its number, taken from the address at once
 const loginResult = takeLoginResult(location, history);
 // what the agent offers is known once it answered: until then (and on any error) nothing of it
-const capabilities = ref<Capabilities>(webCapabilities({ miniApp: initData !== null, oidc: false }));
+const capabilities = ref<Capabilities>(webCapabilities({ miniApp: telegram, oidc: false }));
 provide(CAPABILITIES, capabilities);
 
 const signedIn = ref(false);
@@ -65,6 +68,9 @@ const images = createImages((chat, file) => session.value!.fileUrl(chat, file), 
 const agent = computed(() => session.value?.agent.value ?? null);
 const shellState = computed(() => (agent.value === null ? 'connecting' : agent.value.connection));
 
+/** the store of the session for work without the network: cleared through it, so it writes nothing after */
+let offline: OfflineStore | null = null;
+
 /** Connects the device; a code — the first time, the device is saved once the agent let it in. */
 function connect(d: Saved, code?: string): void {
   let enroll = code;
@@ -73,10 +79,11 @@ function connect(d: Saved, code?: string): void {
     // a new device starts with nothing kept; IndexedDB runs this before the session reads its store
     void clearOffline();
   }
+  offline = offlineStore();
   const s = createSession({
     server: origin,
     putFile: originPut(origin),
-    offline: offlineStore(),
+    offline,
     dial: webDial(d, () => enroll, (ready) => {
       s.usePolicy(ready.policy);
       if (enroll !== undefined) {
@@ -115,6 +122,8 @@ async function forget(why = ''): Promise<void> {
   bot.value?.cancel();
   bot.value = null;
   await clear();
+  await offline?.clear();
+  offline = null;
   await clearOffline();
   void offerTelegram();
 }
@@ -186,7 +195,8 @@ async function miniApp(initData: string): Promise<void> {
       signInNotice.value = t('error.' + answer);
       return;
     }
-    connect({ ...fresh, serverKey: answer.serverKey }, answer.code);
+    const user = telegramUserOf(initData);
+    connect({ ...fresh, serverKey: answer.serverKey, ...(user === null ? {} : { telegramUser: user }) }, answer.code);
   } finally {
     busy.value = '';
   }
@@ -233,7 +243,7 @@ let stopMiniApp: (() => void) | null = null;
 
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
-  if (initData !== null) {
+  if (telegram) {
     stopMiniApp = startMiniApp(miniAppBridge(), telegramLaunch, {
       setTheme: (theme) => settings.set('theme', theme),
       theme: () => settings.state.theme,
@@ -244,9 +254,9 @@ onMounted(async () => {
     }, document.documentElement);
   }
   void loginWays(origin).then((offered) => {
-    capabilities.value = webCapabilities({ miniApp: initData !== null, oidc: offered.oidc });
+    capabilities.value = webCapabilities({ miniApp: telegram, oidc: offered.oidc });
     // in the Mini App the signed initData signs in; the other ways are for a browser
-    if (initData === null) {
+    if (!telegram) {
       ways = offered;
       void offerTelegram();
     }
@@ -257,7 +267,19 @@ onMounted(async () => {
     }, () => location.reload()).catch(() => undefined);
   }
   const saved = await load();
-  if (saved !== null) {
+  const account = telegram ? telegramUserOf(initData) : null;
+  if (saved !== null && saved.telegramUser !== undefined && account !== null && account !== saved.telegramUser) {
+    // another account of this Telegram opened the app: the device of the one before is not theirs
+    await forget();
+    const once = launch.take();
+    if (once !== null) {
+      await miniApp(once);
+    }
+  } else if (saved !== null) {
+    if (loginResult !== null) {
+      // a return from Telegram that is not needed any more: its key is not kept
+      void takePending();
+    }
     connect(saved);
   } else if (loginResult !== null) {
     await oidcReturn(loginResult);
@@ -297,7 +319,7 @@ onUnmounted(() => {
       <template v-if="!waiting">
         <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" />
         <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
-        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" />
+        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" @started="startChat = null" />
       </template>
     </AppShell>
   </UApp>

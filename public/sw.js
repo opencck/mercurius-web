@@ -62,8 +62,10 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) {
             const cache = await caches.open(CACHE);
             await cache.put('/', res.clone());
+            return res;
           }
-          return res;
+          // the agent is down behind a proxy that answers: the shell of this version, if there is one
+          return res.status >= 500 ? (await caches.match('/', { cacheName: CACHE })) ?? res : res;
         })
         .catch(async () => (await caches.match('/', { cacheName: CACHE })) ?? Response.error()),
     );

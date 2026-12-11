@@ -2,7 +2,8 @@
 // it pinned, in IndexedDB. Signing out deletes it (plan Б66). Next to it — the chats kept for work without the network.
 import type { OfflineStore } from '@opencck/mercurius-ui/app';
 
-export type Saved = { keys: CryptoKeyPair; publicPem: string; serverKey: string };
+/** `telegramUser` — the Telegram account a Mini App device signed in with: another account in the same Telegram signs in anew */
+export type Saved = { keys: CryptoKeyPair; publicPem: string; serverKey: string; telegramUser?: string };
 
 const DB = 'mercurius';
 const STORE = 'device';
@@ -48,9 +49,9 @@ export async function load(): Promise<Saved | null> {
   if (typeof v !== 'object' || v === null) {
     return null;
   }
-  const { keys, publicPem, serverKey } = v as Record<string, unknown>;
+  const { keys, publicPem, serverKey, telegramUser } = v as Record<string, unknown>;
   return typeof publicPem === 'string' && typeof serverKey === 'string' && typeof keys === 'object' && keys !== null
-    ? { keys: keys as CryptoKeyPair, publicPem, serverKey }
+    ? { keys: keys as CryptoKeyPair, publicPem, serverKey, ...(typeof telegramUser === 'string' ? { telegramUser } : {}) }
     : null;
 }
 

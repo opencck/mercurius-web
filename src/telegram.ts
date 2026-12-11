@@ -144,8 +144,40 @@ export function themeOf(colors: Record<string, string>): Theme | null {
 }
 
 /**
- * The chat a launch opens: the start parameter `chat_<address>` of the signed initData (the one Telegram signed; the
- * fragment's copy is not trusted), only in the form of an address of a chat of the app, a place or the private chat.
+ * Whether the page runs inside a Telegram client: the apps put their proxy into the page, Telegram Web holds it in its
+ * frame. A fragment with tgWebAppData alone proves nothing — any link can carry one — so the Mini App (its theme, its
+ * button, a chat from the link, a check of the account) starts only here.
+ */
+export function inTelegram(win: { parent: unknown; TelegramWebviewProxy?: unknown; location?: { ancestorOrigins?: { length: number; [i: number]: string } } }, referrer: string): boolean {
+  if (win.TelegramWebviewProxy !== undefined) {
+    return true;
+  }
+  if (win.parent === win) {
+    return false;
+  }
+  const ancestors = win.location?.ancestorOrigins;
+  return ancestors !== undefined && ancestors.length > 0 ? ancestors[0] === TELEGRAM_WEB : referrer.startsWith(TELEGRAM_WEB + '/');
+}
+
+/** The Telegram account of a launch (`user.id` of initData); null — none. The server checks the signature when it signs in. */
+export function telegramUserOf(initData: string | null): string | null {
+  const user = initData === null ? null : new URLSearchParams(initData).get('user');
+  if (user === null) {
+    return null;
+  }
+  try {
+    const v: unknown = JSON.parse(user);
+    const id = isObject(v) ? v.id : null;
+    return typeof id === 'number' && Number.isSafeInteger(id) ? String(id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The chat a launch opens: the start parameter `chat_<address>` of the initData, only inside Telegram (which wrote it;
+ * the page does not check the signature — the agent does, at sign-in) and only in the form of an address of a chat of
+ * the app; the chat opens only if it is in the member's list, so a forged one opens nothing foreign.
  */
 export function startChatOf(initData: string | null): string | null {
   if (initData === null) {

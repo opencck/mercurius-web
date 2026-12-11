@@ -15,10 +15,11 @@ function worker(state = 'installing') {
   };
 }
 
-function container(controller: unknown, waiting: ReturnType<typeof worker> | null = null) {
+function container(controller: unknown, waiting: ReturnType<typeof worker> | null = null, active: unknown = {}) {
   const found: (() => void)[] = [];
   const changed: (() => void)[] = [];
   const reg = {
+    active,
     waiting,
     installing: null as ReturnType<typeof worker> | null,
     update: vi.fn(() => Promise.resolve()),
@@ -70,10 +71,24 @@ describe('a new version of the web app', () => {
     check();
     expect(k.reg.update).toHaveBeenCalledOnce();
 
-    const first = container(null, worker('installed'));
+    const first = container(null, null, null);
     const none: (() => void)[] = [];
     await watchUpdates(first.c, take => none.push(take), () => undefined, () => undefined);
+    const w1 = worker();
+    first.found(w1);
+    w1.become('installed');
     expect(none).toEqual([]);
+  });
+
+  it('offers a reload in a tab where another tab took the new version over', async () => {
+    const k = container({});
+    const offers: (() => void)[] = [];
+    const reload = vi.fn();
+    await watchUpdates(k.c, take => offers.push(take), reload, () => undefined);
+    k.changed();
+    expect(offers).toHaveLength(1);
+    offers[0]!();
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
 

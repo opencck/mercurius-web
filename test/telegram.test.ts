@@ -159,3 +159,20 @@ describe('the Mini App follows the app', () => {
     expect(root.style.getPropertyValue('--tg-safe-right')).toBe('');
   });
 });
+
+describe('whether the page runs in Telegram', () => {
+  it('trusts the proxy of the apps and the frame of Telegram Web, not a fragment', async () => {
+    const { inTelegram, telegramUserOf } = await import('../src/telegram.js');
+    const top = { parent: null as unknown };
+    top.parent = top;
+    expect(inTelegram(top, '')).toBe(false);
+    expect(inTelegram({ ...top, TelegramWebviewProxy: {} }, '')).toBe(true);
+    expect(inTelegram({ parent: {}, location: { ancestorOrigins: { length: 1, 0: 'https://web.telegram.org' } } }, '')).toBe(true);
+    expect(inTelegram({ parent: {}, location: { ancestorOrigins: { length: 1, 0: 'https://evil.example' } } }, 'https://web.telegram.org/k/')).toBe(false);
+    expect(inTelegram({ parent: {} }, 'https://web.telegram.org/a/')).toBe(true);
+    expect(inTelegram({ parent: {} }, 'https://web.telegram.org.evil.example/')).toBe(false);
+    expect(telegramUserOf('user=' + encodeURIComponent('{"id":42,"first_name":"A"}') + '&hash=x')).toBe('42');
+    expect(telegramUserOf('user=%7Bbroken')).toBeNull();
+    expect(telegramUserOf(null)).toBeNull();
+  });
+});

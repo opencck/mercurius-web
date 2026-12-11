@@ -93,6 +93,15 @@ describe('the device of the browser', () => {
     expect(await load()).toBeNull();
   });
 
+  it('remembers the Telegram account a Mini App device signed in with', async () => {
+    const fresh = await newDevice('sk');
+    await save({ ...fresh, telegramUser: '42' });
+    expect((await load())?.telegramUser).toBe('42');
+    await save(fresh);
+    expect((await load())?.telegramUser).toBeUndefined();
+    await clear();
+  });
+
   it('reads nothing from a damaged record', async () => {
     await save({ keys: null, publicPem: 1, serverKey: '' } as unknown as Saved);
     expect(await load()).toBeNull();
