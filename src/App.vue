@@ -4,7 +4,7 @@ import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import { AppShell, CAPABILITIES, ChatScreen, LinkConfirm, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ViewKind } from '@opencck/mercurius-ui';
-import { createImages, createSession, type Session } from '@opencck/mercurius-ui/app';
+import { clearDrafts, createImages, createSession, type Session } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import type { Capabilities } from '@opencck/mercurius-ui/carrier';
 import { loginWays, webCapabilities } from './capabilities.js';
@@ -75,6 +75,8 @@ async function forget(why = ''): Promise<void> {
   session.value?.stop();
   session.value = null;
   images.clear();
+  // drafts stay with the person who wrote them: the next one on this browser does not read them
+  clearDrafts();
   signedIn.value = false;
   waiting.value = false;
   signInNotice.value = why;
