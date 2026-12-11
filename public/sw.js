@@ -1,13 +1,29 @@
 // The service worker of the web app (spec: brief/connections.md#веб-приложение, main repository).
-// It answers only for files of the app: hashed assets from the cache (they never change), the page from the network
-// with the cache as a fallback when offline. Every other request — the WebSocket entrances, /web/telegram, /mcp,
-// /files — is not touched at all (plan Б59). The core serves this file with Cache-Control: no-cache, so a new version
-// replaces it at once; a version that must stop everything can unregister itself.
-const CACHE = 'mercurius-web-v1';
+// It answers only for files of the app: the hashed assets of this version from its cache (they never change), the page
+// from the network with the cache as a fallback when offline. Every other request — the WebSocket entrances,
+// /web/telegram, /web/login, /api, /mcp — is not touched at all (plan Б59). The build puts in the version and the files
+// (build/sw.ts); the core serves this file with Cache-Control: no-cache, so a new version is found at once. A new
+// version waits until the page asks it to take over — after the person agreed to reload
+// (spec: brief/client-app.md#работа-без-сети, main repository).
+const VERSION = 'dev';
+const FILES = [/* files of the build */];
+const CACHE = 'mercurius-web-' + VERSION;
 const PAGE = /^\/(index\.html)?$/;
 const ASSET = /^\/(assets|icons)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (event) => {
+  // the shell of this version, so it opens without the network; a file that fails leaves the rest cached
+  event.waitUntil(
+    caches.open(CACHE).then(cache => Promise.all(['/', ...FILES].map(f => cache.add(f).catch(() => undefined)))),
+  );
+});
+
+self.addEventListener('message', (event) => {
+  // the page agreed to the new version
+  if (event.data === 'take-over' && event.source !== null && new URL(event.source.url).origin === self.location.origin) {
+    void self.skipWaiting();
+  }
+});
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -19,10 +35,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.search !== '') {
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
-  if (ASSET.test(url.pathname)) {
+  if (ASSET.test(url.pathname) && url.search === '') {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
         const hit = await cache.match(event.request);
@@ -38,7 +54,8 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  if (PAGE.test(url.pathname)) {
+  // the page, also opened with a query (a shortcut of the manifest, a return from Telegram): one copy, kept as '/'
+  if (PAGE.test(url.pathname) && event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then(async (res) => {
@@ -48,7 +65,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(async () => (await caches.match('/')) ?? Response.error()),
+        .catch(async () => (await caches.match('/', { cacheName: CACHE })) ?? Response.error()),
     );
   }
 });

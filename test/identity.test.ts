@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer, type WebSocket as WsSocket } from 'ws';
 import { audience, type LinkEvents, type Ready } from '@opencck/mercurius-ui/protocol';
 import { CLIENT, entranceOf, identityOf, newDevice, webDial } from '../src/identity.js';
-import { clear, load, save, type Saved } from '../src/keystore.js';
+import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from '../src/keystore.js';
 
 const v = JSON.parse(readFileSync(join(import.meta.dirname, 'handshake.json'), 'utf8')) as Record<string, string>;
 
@@ -98,6 +98,34 @@ describe('the device of the browser', () => {
     expect(await load()).toBeNull();
   });
 
+  it('keeps the key of a sign-in at Telegram once, and not for long', async () => {
+    const fresh = await newDevice('');
+    await savePending(fresh, 1000);
+    const back = await takePending(2000);
+    expect(back?.publicPem).toBe(fresh.publicPem);
+    expect(await takePending(2000)).toBeNull();
+    await savePending(fresh, 0);
+    expect(await takePending(16 * 60 * 1000)).toBeNull();
+    // the device itself is not touched
+    expect(await load()).toBeNull();
+  });
+
+  it('keeps the chats for work without the network until it is cleared, then writes nothing more', async () => {
+    const store = offlineStore();
+    await store.write('chats', [{ id: 'ws:p5' }]);
+    await store.write('chat:ws:p5', [{ id: 'm1', text: 'hi' }]);
+    expect([...(await store.readAll()).keys()].sort()).toEqual(['chat:ws:p5', 'chats']);
+    await store.remove('chats');
+    expect([...(await store.readAll()).keys()]).toEqual(['chat:ws:p5']);
+    await store.clear();
+    await store.write('chats', []);
+    expect((await offlineStore().readAll()).size).toBe(0);
+    const next = offlineStore();
+    await next.write('queue', []);
+    await clearOffline();
+    expect((await next.readAll()).size).toBe(0);
+  });
+
   it('names the device endpoint of the page', () => {
     expect(entranceOf('https://agent.example')).toBe('wss://agent.example/connect/ws');
     expect(entranceOf('http://localhost:8080')).toBe('ws://localhost:8080/connect/ws');
@@ -162,5 +190,15 @@ describe('webDial', () => {
     webDial(await newDevice(v.server_fingerprint!), () => undefined, () => undefined, WebSocket)(await agent(() => undefined, 'revoked'), '', r.events);
     await r.closed;
     expect(r.seen.closed).toEqual([401]);
+  });
+});
+
+describe('the name of the browser in the card of a sign-in', () => {
+  it('says the browser and the system in plain letters', async () => {
+    const { deviceName } = await import('../src/identity.js');
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36')).toBe('Chrome (Windows)');
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1')).toBe('Safari (iOS)');
+    expect(deviceName('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 EdgA/140 Edg/140')).toBe('Edge (Android)');
+    expect(deviceName('curl/8')).toBe('Browser');
   });
 });

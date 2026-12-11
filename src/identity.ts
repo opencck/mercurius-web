@@ -32,3 +32,13 @@ export function webDial(saved: Saved, enroll: () => string | undefined, onReady:
 
 /** The device endpoint of the agent this page came from. */
 export const entranceOf = (origin: string): string => origin.replace(/^http/, 'ws') + '/connect/ws';
+
+/**
+ * How this browser names itself in the bot's card of a sign-in: the browser and the system as it says them, only in
+ * the letters the agent takes (it drops anything else), at most 64 of them.
+ */
+export function deviceName(ua: string): string {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return (os === '' ? browser : `${browser} (${os})`).slice(0, 64);
+}

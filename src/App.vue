@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
+import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ShellMode } from '@opencck/mercurius-ui';
-import { clearDrafts, createImages, createSession, type Session } from '@opencck/mercurius-ui/app';
+import {
+  canGoBack, clearDrafts, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, useBack,
+  type BotLogin, type LoginCode, type Session,
+} from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import type { Capabilities } from '@opencck/mercurius-ui/carrier';
 import { loginWays, webCapabilities } from './capabilities.js';
 import { originFetch, originPut } from './files.js';
-import { entranceOf, newDevice, webDial } from './identity.js';
-import { clear, load, save, type Saved } from './keystore.js';
+import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
+import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
+import { launchOf, miniAppBridge, startChatOf, startMiniApp } from './telegram.js';
+import { watchUpdates } from './update.js';
 
 // The web app: the shared shell, chat view, settings, protocol and state of mercurius-ui over this browser as a chat
 // device; this page brings the key of the device, the link, and the way files go to and from the agent's origin.
@@ -21,9 +26,15 @@ const origin = location.origin;
 const entrance = entranceOf(origin);
 const settings = useSettings();
 
-// the Telegram launch of this page: taken from the address at once; a refused saved key signs in anew with it, once
+// the Telegram launch of this page: its theme first, then the signed initData taken from the address at once; a
+// refused saved key signs in anew with it, once
+const telegramLaunch = launchOf(location);
 const initData = takeInitData(location, history);
+// the chat a link of the bot named (start_param of the signed initData)
+const startChat = startChatOf(initData);
 const launch = initDataSlot(initData);
+// a return from Telegram OpenID Connect: its number, taken from the address at once
+const loginResult = takeLoginResult(location, history);
 // what the agent offers is known once it answered: until then (and on any error) nothing of it
 const capabilities = ref<Capabilities>(webCapabilities({ miniApp: initData !== null, oidc: false }));
 provide(CAPABILITIES, capabilities);
@@ -32,8 +43,23 @@ const signedIn = ref(false);
 const waiting = ref(false);
 const busy = ref('');
 const signInNotice = ref('');
-const mode = ref<ShellMode>(settings.state.view);
+/** a shortcut of the manifest opens the app in a view (`?view=console`); the address is cleaned right away */
+function startMode(): ShellMode {
+  const asked = new URLSearchParams(location.search).get('view');
+  if (asked === null) {
+    return settings.state.view;
+  }
+  history.replaceState(null, '', '/' + location.hash);
+  return asked === 'console' || asked === 'manage' || asked === 'chat' ? asked : settings.state.view;
+}
+const mode = ref<ShellMode>(startMode());
+/** a new version waits: the way to take it, after the person agreed */
+const takeUpdate = shallowRef<(() => void) | null>(null);
 const session = shallowRef<Session | null>(null);
+/** the sign-in through the bot, with the key it was started for; null — the agent does not offer it */
+const bot = shallowRef<BotLogin | null>(null);
+const oidcOn = ref(false);
+let ways = { bot: false, oidc: false };
 
 const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin));
 const agent = computed(() => session.value?.agent.value ?? null);
@@ -43,9 +69,14 @@ const shellState = computed(() => (agent.value === null ? 'connecting' : agent.v
 function connect(d: Saved, code?: string): void {
   let enroll = code;
   signedIn.value = true;
+  if (code !== undefined) {
+    // a new device starts with nothing kept; IndexedDB runs this before the session reads its store
+    void clearOffline();
+  }
   const s = createSession({
     server: origin,
     putFile: originPut(origin),
+    offline: offlineStore(),
     dial: webDial(d, () => enroll, (ready) => {
       s.usePolicy(ready.policy);
       if (enroll !== undefined) {
@@ -80,7 +111,58 @@ async function forget(why = ''): Promise<void> {
   signedIn.value = false;
   waiting.value = false;
   signInNotice.value = why;
+  // the key the bot way was started with went to the device that is gone: the next sign-in gets a new one
+  bot.value?.cancel();
+  bot.value = null;
   await clear();
+  await clearOffline();
+  void offerTelegram();
+}
+
+/** Enters with a code of a sign-in through Telegram, for the key it was asked with. */
+function enter(device: Saved, got: LoginCode): void {
+  connect({ ...device, serverKey: got.serverKey }, got.code);
+}
+
+/** The ways through Telegram on the sign-in screen: a new key for each, made here, never sent. */
+async function offerTelegram(): Promise<void> {
+  oidcOn.value = ways.oidc;
+  if (ways.bot && bot.value === null) {
+    const fresh = await newDevice('');
+    bot.value = createBotLogin({ origin, publicPem: fresh.publicPem, device: deviceName(navigator.userAgent), onCode: got => enter(fresh, got) });
+  }
+}
+
+/** Telegram OpenID Connect: the key waits in the store while the browser is at Telegram; an error key — not started. */
+async function oidc(): Promise<string | null> {
+  const fresh = await newDevice('');
+  const url = await startOidc(origin, fresh.publicPem);
+  if (!url.startsWith('https://')) {
+    return url;
+  }
+  await savePending(fresh);
+  location.assign(url);
+  return null;
+}
+
+/** The browser came back from Telegram: the code for the key that waited, once; the key is gone either way. */
+async function oidcReturn(result: string): Promise<void> {
+  busy.value = t('login.signingIn');
+  try {
+    const pending = await takePending();
+    if (pending === null) {
+      signInNotice.value = t('error.expired');
+      return;
+    }
+    const got = await oidcResult(origin, result);
+    if (typeof got === 'string') {
+      signInNotice.value = t('error.' + got);
+      return;
+    }
+    enter(pending, got);
+  } finally {
+    busy.value = '';
+  }
 }
 
 async function signIn(_address: string, line: string): Promise<string | null> {
@@ -110,6 +192,9 @@ async function miniApp(initData: string): Promise<void> {
   }
 }
 
+// a step back from the management to the chats (the views register their own steps after this one)
+useBack(() => mode.value === 'manage', () => setMode(settings.state.view));
+
 function setMode(next: ShellMode): void {
   mode.value = next;
   // the view of the chats chosen in the header is the one the device remembers; the management is not a view at start
@@ -119,7 +204,10 @@ function setMode(next: ShellMode): void {
 }
 
 /** A link of an answer opens in a new tab, only after the person agreed in the dialog of the shared library. */
-const links = useLinkConfirm((url) => window.open(url, '_blank', 'noopener,noreferrer'));
+const openTab = (url: string): void => {
+  window.open(url, '_blank', 'noopener,noreferrer');
+};
+const links = useLinkConfirm(openTab);
 const openLink = (url: string): void => links.ask(url);
 
 /** A file of a chat: a one-time ticket of the agent; the answer is an attachment, so the browser saves it. */
@@ -134,16 +222,45 @@ async function download(chat: string, file: FileRef): Promise<void> {
   a.click();
 }
 
+/** A tab with something typed that would be lost asks before it closes. */
+function beforeUnload(e: BeforeUnloadEvent): void {
+  if (hasUnsaved.value) {
+    e.preventDefault();
+  }
+}
+
+let stopMiniApp: (() => void) | null = null;
+
 onMounted(async () => {
-  void loginWays(origin).then((ways) => {
-    capabilities.value = webCapabilities({ miniApp: initData !== null, oidc: ways.oidc });
+  window.addEventListener('beforeunload', beforeUnload);
+  if (initData !== null) {
+    stopMiniApp = startMiniApp(miniAppBridge(), telegramLaunch, {
+      setTheme: (theme) => settings.set('theme', theme),
+      theme: () => settings.state.theme,
+      canGoBack: () => canGoBack.value,
+      goBack: () => void goBack(),
+      hasUnsaved: () => hasUnsaved.value,
+      watch: (fn) => watch([canGoBack, hasUnsaved, () => settings.state.theme], fn),
+    }, document.documentElement);
+  }
+  void loginWays(origin).then((offered) => {
+    capabilities.value = webCapabilities({ miniApp: initData !== null, oidc: offered.oidc });
+    // in the Mini App the signed initData signs in; the other ways are for a browser
+    if (initData === null) {
+      ways = offered;
+      void offerTelegram();
+    }
   });
   if ('serviceWorker' in navigator) {
-    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    void watchUpdates(navigator.serviceWorker, (take) => {
+      takeUpdate.value = take;
+    }, () => location.reload()).catch(() => undefined);
   }
   const saved = await load();
   if (saved !== null) {
     connect(saved);
+  } else if (loginResult !== null) {
+    await oidcReturn(loginResult);
   } else {
     const once = launch.take();
     if (once !== null) {
@@ -152,15 +269,27 @@ onMounted(async () => {
   }
 });
 
-onUnmounted(() => session.value?.stop());
+onUnmounted(() => {
+  session.value?.stop();
+  stopMiniApp?.();
+  window.removeEventListener('beforeunload', beforeUnload);
+});
 </script>
 
 <template>
   <UApp>
     <LinkConfirm :links="links" :question="t('openLink')" />
+    <div v-if="takeUpdate !== null" class="fixed inset-x-0 bottom-3 z-50 flex justify-center px-3" data-update>
+      <UAlert
+        color="primary" variant="soft" icon="i-lucide-refresh-cw" :description="t('update')" class="max-w-md"
+        :actions="[{ label: t('reload'), onClick: () => takeUpdate?.() }]" close @update:open="takeUpdate = null"
+      />
+    </div>
     <div v-if="busy !== ''" class="flex min-h-screen items-center justify-center text-muted">{{ busy }}</div>
     <AppShell v-else-if="!signedIn || session === null || agent === null" :signed-in="false">
-      <SignIn :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn" />
+      <SignIn :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn">
+        <TelegramSignIn v-if="bot !== null || oidcOn" :bot="bot" :oidc="oidcOn ? oidc : null" :open-link="openTab" />
+      </SignIn>
     </AppShell>
     <AppShell v-else :server="origin" :state="shellState" :mode="mode" @sign-out="forget()" @update:mode="setMode">
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
@@ -168,7 +297,7 @@ onUnmounted(() => session.value?.stop());
       <template v-if="!waiting">
         <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" />
         <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
-        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" />
+        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" />
       </template>
     </AppShell>
   </UApp>

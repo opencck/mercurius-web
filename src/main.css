@@ -3,3 +3,14 @@
 @import "@opencck/mercurius-ui/theme.css";
 
 @source "../node_modules/@opencck/mercurius-ui/src";
+
+/* Inside Telegram: the height Telegram gives the window and, in full screen, its safe areas
+   (spec: brief/connections.md#веб-приложение, main repository) */
+html.tg-mini-app [data-shell] {
+  box-sizing: border-box;
+  height: var(--tg-viewport-height, 100dvh);
+  padding-top: calc(var(--tg-safe-top, 0px) + var(--tg-content-safe-top, 0px));
+  padding-bottom: var(--tg-safe-bottom, 0px);
+  padding-left: var(--tg-safe-left, 0px);
+  padding-right: var(--tg-safe-right, 0px);
+}
