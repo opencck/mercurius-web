@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MAX_IMAGE } from '@opencck/mercurius-ui/app';
+import { MAX_AUDIO, MAX_IMAGE } from '@opencck/mercurius-ui/app';
 import { originFetch, originPut } from '../src/files.js';
 
 const TOKEN = 'a'.repeat(32);
@@ -26,6 +26,22 @@ describe('files of a chat in the browser', () => {
     expect(await get('/api/app/files/' + 'c'.repeat(32))).toBeNull();
     expect((await get('/api/app/files/' + TOKEN))?.size).toBe(2);
     expect(asked).toHaveLength(3);
+  });
+
+  it('fetches a sound of a voice message within its own bound', async () => {
+    const fetchFn = ((url: string) => {
+      if (url.endsWith('d'.repeat(32))) {
+        return Promise.resolve(new Response('x', { headers: { 'content-length': String(MAX_AUDIO + 1), 'content-type': 'audio/webm' } }));
+      }
+      if (url.endsWith('e'.repeat(32))) {
+        return Promise.resolve(new Response('x', { headers: { 'content-type': 'application/octet-stream' } }));
+      }
+      return Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/webm' } }));
+    }) as unknown as typeof fetch;
+    const get = originFetch('https://a.example', fetchFn);
+    expect((await get('/api/app/files/' + TOKEN))?.type).toBe('audio/webm');
+    expect(await get('/api/app/files/' + 'd'.repeat(32))).toBeNull();
+    expect(await get('/api/app/files/' + 'e'.repeat(32))).toBeNull();
   });
 
   it('puts an upload only to a ticket path of the own origin, and counts only 204 as sent', async () => {
