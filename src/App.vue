@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, CAPABILITIES, ChatScreen, LinkConfirm, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
+import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ViewKind } from '@opencck/mercurius-ui';
 import { clearDrafts, createImages, createSession, type Session } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
@@ -163,8 +163,10 @@ onUnmounted(() => session.value?.stop());
     <AppShell v-else :server="origin" :state="shellState" :mode="mode" @sign-out="forget()" @update:mode="setMode">
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
       <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
-      <!-- the console view comes with its own panes; until then both views show the chats -->
-      <ChatScreen v-if="!waiting" :session="session" :images="images" :open-link="openLink" :download="download" />
+      <template v-if="!waiting">
+        <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" />
+        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" />
+      </template>
     </AppShell>
   </UApp>
 </template>
