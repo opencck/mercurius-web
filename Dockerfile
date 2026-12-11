@@ -5,9 +5,13 @@ WORKDIR /app
 RUN apk add --no-cache git
 COPY package.json package-lock.json ./
 # no install scripts of any dependency run (plan Б64); dev tools stay in this stage
-RUN npm ci --ignore-scripts
+# the npm cache stays between builds of the image: an update downloads only what changed
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY . .
-RUN npm run build
+# the version of the instance the app is built with: shown in the settings and in /version.json
+ARG WEB_VERSION=dev
+ENV VITE_APP_VERSION=$WEB_VERSION
+RUN npm run build && printf '{"version":"%s"}' "$WEB_VERSION" > dist/version.json
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

@@ -26,6 +26,8 @@ import { watchUpdates } from './update.js';
 const origin = location.origin;
 const entrance = entranceOf(origin);
 const settings = useSettings();
+/** the build of the web app: the version of the instance it came with (WEB_VERSION of the image), shown in the settings */
+const version: string = typeof import.meta.env.VITE_APP_VERSION === 'string' && import.meta.env.VITE_APP_VERSION !== '' ? import.meta.env.VITE_APP_VERSION : 'dev';
 
 // the Telegram launch of this page: its theme first, then the signed initData taken from the address at once; a
 // refused saved key signs in anew with it, once
@@ -323,6 +325,9 @@ onUnmounted(() => {
       </SignIn>
     </AppShell>
     <AppShell v-else :server="origin" :state="shellState" :mode="mode" @sign-out="forget()" @update:mode="setMode">
+      <template #settings>
+        <p class="border-t border-default pt-3 text-xs text-muted" data-version>Mercurius web {{ version }}</p>
+      </template>
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
       <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
       <template v-if="!waiting">
