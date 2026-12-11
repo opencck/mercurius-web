@@ -2,11 +2,12 @@
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, ProjectList, SignIn, t, useSettings } from '@opencck/mercurius-ui';
+import { AppShell, CAPABILITIES, LinkConfirm, ProjectList, SignIn, t, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { View, ViewKind } from '@opencck/mercurius-ui';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import { own, personalChat } from '@opencck/mercurius-ui/state';
-import { CAPABILITIES, loginWays, webCapabilities, type Capabilities } from './capabilities.js';
+import type { Capabilities } from '@opencck/mercurius-ui/carrier';
+import { loginWays, webCapabilities } from './capabilities.js';
 import ChatPane from './components/ChatPane.vue';
 import ChatsPane from './components/ChatsPane.vue';
 import { entranceOf, newDevice, webDial } from './identity.js';
@@ -144,12 +145,9 @@ function setMode(next: ViewKind): void {
   settings.set('view', next);
 }
 
-/** A link of an answer opens in a new tab, only after the person agreed to leave for that address. */
-function openLink(url: string): void {
-  if (window.confirm(t('openLink') + '\n\n' + url)) {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }
-}
+/** A link of an answer opens in a new tab, only after the person agreed in the dialog of the shared library. */
+const links = useLinkConfirm((url) => window.open(url, '_blank', 'noopener,noreferrer'));
+const openLink = (url: string): void => links.ask(url);
 
 /** A file of a chat: a one-time ticket of the agent; the answer is an attachment, so the browser saves it. */
 async function download(chat: string, file: FileRef): Promise<void> {
@@ -186,6 +184,7 @@ onUnmounted(() => session.value?.stop());
 
 <template>
   <UApp>
+    <LinkConfirm :links="links" :question="t('openLink')" />
     <div v-if="busy !== ''" class="flex min-h-screen items-center justify-center text-muted">{{ busy }}</div>
     <AppShell v-else-if="!signedIn || session === null || agent === null" :signed-in="false">
       <SignIn :with-address="false" :hint="t('webHint')" :notice="signInNotice" :sign-in="signIn" />
