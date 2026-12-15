@@ -324,7 +324,7 @@ onUnmounted(() => {
         <TelegramSignIn v-if="bot !== null || oidcOn" :bot="bot" :oidc="oidcOn ? oidc : null" :open-link="openTab" />
       </SignIn>
     </AppShell>
-    <AppShell v-else :server="origin" :state="shellState" :mode="mode" @sign-out="forget()" @update:mode="setMode">
+    <AppShell v-else :server="origin" :state="shellState" :mode="mode" :session="session" :open-link="openLink" @sign-out="forget()" @update:mode="setMode">
       <template #settings>
         <p class="border-t border-default pt-3 text-xs text-muted" data-version>Mercurius web {{ version }}</p>
       </template>
