@@ -42,6 +42,9 @@ describe('files of a chat in the browser', () => {
     expect((await get('/api/app/files/' + TOKEN))?.type).toBe('audio/webm');
     expect(await get('/api/app/files/' + 'd'.repeat(32))).toBeNull();
     expect(await get('/api/app/files/' + 'e'.repeat(32))).toBeNull();
+    // asked for as a text: bytes of any type, but few
+    expect((await get('/api/app/files/' + 'e'.repeat(32), 'text'))?.size).toBe(1);
+    expect(await get('/api/app/files/' + 'd'.repeat(32), 'text')).toBeNull();
   });
 
   it('puts an upload only to a ticket path of the own origin, and counts only 204 as sent', async () => {
