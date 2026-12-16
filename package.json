@@ -17,7 +17,7 @@
   "dependencies": {
     "@iconify/vue": "5.0.6",
     "@nuxt/ui": "4.13.1",
-    "@opencck/mercurius-ui": "git+https://github.com/opencck/mercurius-ui.git#412f11f9bc49673b9cefd529d97ef9c148a315cf",
+    "@opencck/mercurius-ui": "git+https://github.com/opencck/mercurius-ui.git#30cefd9f3dc6b1eca12d6596b118f95e9a304168",
     "tailwindcss": "4.3.5",
     "vue": "3.5.47"
   },
