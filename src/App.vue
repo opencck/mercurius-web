@@ -16,6 +16,7 @@ import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
 import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
 import type { OfflineStore } from '@opencck/mercurius-ui/app';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
+import { addressRun, forgetRun, startRunOf } from './start-run.js';
 import { inTelegram, launchOf, miniAppBridge, startChatOf, startMiniApp, tabLaunch, telegramUserOf } from './telegram.js';
 import { watchUpdates } from './update.js';
 
@@ -46,6 +47,12 @@ const miniAppLaunch = inTelegram(window, document.referrer) ? tabLaunch(initData
 const telegram = miniAppLaunch !== null;
 // the chat a link of the bot named (start_param of the initData); forgotten once the chat view used it
 const startChat = ref(telegram ? startChatOf(initData) : null);
+// the run a link under an answer in a messenger named, in the Mini App or in the address
+const startRun = ref(telegram ? startRunOf(initData) : addressRun(location.search, sessionStore));
+function startedRun(): void {
+  startRun.value = null;
+  forgetRun(sessionStore);
+}
 const launch = initDataSlot(initData);
 // a return from Telegram OpenID Connect: its number, taken from the address at once
 const loginResult = takeLoginResult(location, history);
@@ -59,12 +66,14 @@ const busy = ref('');
 const signInNotice = ref('');
 /** a shortcut of the manifest opens the app in a view (`?view=console`); the address is cleaned right away */
 function startMode(): ShellMode {
-  const asked = new URLSearchParams(location.search).get('view');
-  if (asked === null) {
-    return settings.state.view;
+  const query = new URLSearchParams(location.search);
+  const asked = query.get('view');
+  if (asked !== null || query.has('run')) {
+    history.replaceState(null, '', '/' + location.hash);
   }
-  history.replaceState(null, '', '/' + location.hash);
-  return asked === 'console' || asked === 'manage' || asked === 'chat' ? asked : settings.state.view;
+  const view = asked === 'console' || asked === 'manage' || asked === 'chat' ? asked : settings.state.view;
+  // a run is shown over the chats or the consoles
+  return view === 'manage' && startRun.value !== null ? 'chat' : view;
 }
 const mode = ref<ShellMode>(startMode());
 /** a new version waits: the way to take it, after the person agreed */
@@ -331,9 +340,9 @@ onUnmounted(() => {
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
       <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
       <template v-if="!waiting">
-        <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" :download="download" />
+        <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" :download="download" :start-run="startRun" @started-run="startedRun" />
         <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
-        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" @started="startChat = null" />
+        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" :start-run="startRun" @started="startChat = null" @started-run="startedRun" />
       </template>
     </AppShell>
   </UApp>
