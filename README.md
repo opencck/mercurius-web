@@ -12,6 +12,9 @@ browser, as an installable PWA, and as a Telegram Mini App. It opens on the agen
 - **In Telegram:** open the app with the bot's menu button. Telegram vouches for your account; the agent owner gets
   in at once, a member's browser waits for the agent owner's approval.
 
+A link under an answer in a messenger opens the steps of that run: `?run=<run>&step=<step>`, or `startapp=run_<run>_<step>`
+in Telegram. It carries numbers only; the agent decides who may see them.
+
 The browser makes its own device key with WebCrypto. The private key cannot be exported: it stays in the browser
 (IndexedDB) and only signs. **Sign out** deletes it; the agent owner disconnects a device in `/machine`.
 
