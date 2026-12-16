@@ -10,7 +10,7 @@ import type { Theme } from '@opencck/mercurius-ui';
 /** the only origin of a frame of Telegram Web that may talk to this page */
 export const TELEGRAM_WEB = 'https://web.telegram.org';
 /** our background in each theme: Telegram paints its header and the bottom of the window with it */
-const BACKGROUND: Record<Theme, string> = { dark: '#070d18', light: '#f6f9fc' };
+const BACKGROUND: Record<Theme, string> = { dark: '#070d18', black: '#000000', light: '#f6f9fc' };
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export type MiniAppEvent = { type: string; data: Record<string, unknown> };
@@ -241,7 +241,8 @@ export function startMiniApp(bridge: MiniAppBridge, launch: Launch, host: MiniAp
   };
   const follow = (colors: Record<string, string>): void => {
     const theme = themeOf(colors);
-    if (theme !== null) {
+    // Telegram knows dark and light: the black theme of the app is a dark one and stays
+    if (theme !== null && !(theme === 'dark' && host.theme() === 'black')) {
       host.setTheme(theme);
     }
     paint();
