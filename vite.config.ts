@@ -9,6 +9,12 @@ import { serviceWorker } from './build/sw.js';
 export default defineConfig({
   base: '/',
   plugins: [vue(), ui({ router: false, ui: { colors: { primary: 'mercury', secondary: 'gold', neutral: 'slate' } } }), icons(import.meta.dirname), serviceWorker()],
-  build: { outDir: 'dist', emptyOutDir: true, assetsDir: 'assets' },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    assetsDir: 'assets',
+    // the policy of the page takes fonts from its own files only: one put into the styles would not load
+    assetsInlineLimit: (path: string) => (/\.woff2?$/.test(path) ? false : undefined),
+  },
   test: { include: ['test/**/*.test.ts'], environment: 'happy-dom' },
 });
