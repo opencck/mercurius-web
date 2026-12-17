@@ -11,7 +11,7 @@ import {
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import type { Capabilities } from '@opencck/mercurius-ui/carrier';
 import { loginWays, webCapabilities } from './capabilities.js';
-import { originFetch, originPut } from './files.js';
+import { originFetch, originPut, originStream } from './files.js';
 import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
 import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
 import type { OfflineStore } from '@opencck/mercurius-ui/app';
@@ -84,7 +84,8 @@ const bot = shallowRef<BotLogin | null>(null);
 const oidcOn = ref(false);
 let ways = { bot: false, oidc: false };
 
-const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin));
+const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin), undefined,
+  async (chat, file) => originStream(origin, await session.value!.streamUrl(chat, file)));
 const agent = computed(() => session.value?.agent.value ?? null);
 const shellState = computed(() => (agent.value === null ? 'connecting' : agent.value.connection));
 

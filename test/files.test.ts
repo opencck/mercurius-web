@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { MAX_AUDIO, MAX_IMAGE } from '@opencck/mercurius-ui/app';
-import { originFetch, originPut } from '../src/files.js';
+import { originFetch, originPut, originStream } from '../src/files.js';
 
 const TOKEN = 'a'.repeat(32);
 
@@ -47,22 +47,49 @@ describe('files of a chat in the browser', () => {
     expect(await get('/api/app/files/' + 'd'.repeat(32), 'text')).toBeNull();
   });
 
-  it('puts an upload only to a ticket path of the own origin, and counts only 204 as sent', async () => {
-    const sent: [string, RequestInit | undefined][] = [];
+  it('puts an upload of any size only to a ticket path of the own origin, tells how much went, stops, and counts only 204 as sent', async () => {
+    const sent: [string, string, unknown][] = [];
     let status = 204;
-    const fetchFn = ((url: string, init?: RequestInit) => {
-      sent.push([url, init]);
-      return Promise.resolve(new Response(null, { status }));
-    }) as unknown as typeof fetch;
-    const put = originPut('https://a.example', fetchFn);
+    class FakeXhr {
+      upload: { onprogress?: (e: { loaded: number }) => void } = {};
+      onload?: () => void;
+      onabort?: () => void;
+      status = 0;
+      private to: [string, string] = ['', ''];
+      open(method: string, url: string) { this.to = [method, url]; }
+      setRequestHeader() { /* not looked at */ }
+      abort() { this.onabort?.(); }
+      send(body: unknown) {
+        sent.push([...this.to, body]);
+        this.upload.onprogress?.({ loaded: 2 });
+        if (status !== 0) {
+          this.status = status;
+          this.onload?.();
+        }
+      }
+    }
+    const put = originPut('https://a.example', () => new FakeXhr() as unknown as XMLHttpRequest);
     const file = { name: 'a.txt', size: 3, type: 'text/plain', blob: new Blob(['abc']) };
+    const told: number[] = [];
 
     expect(await put('https://evil.example/api/app/files/' + TOKEN, file)).toBe(false);
     expect(await put('/api/app/files/' + TOKEN, { ...file, size: 4 })).toBe(false);
-    expect(await put('/api/app/files/' + TOKEN, file)).toBe(true);
+    expect(sent).toEqual([]);
+    expect(await put('/api/app/files/' + TOKEN, file, n => told.push(n))).toBe(true);
+    expect(told).toEqual([2]);
     status = 413;
     expect(await put('/api/app/files/' + TOKEN, file)).toBe(false);
-    expect(sent[0]![0]).toBe('https://a.example/api/app/files/' + TOKEN);
-    expect(sent[0]![1]).toMatchObject({ method: 'PUT', credentials: 'omit', redirect: 'error' });
+    status = 0;
+    const stop = new AbortController();
+    const going = put('/api/app/files/' + TOKEN, file, undefined, stop.signal);
+    stop.abort();
+    expect(await going).toBe(false);
+    expect(sent[0]).toEqual(['PUT', 'https://a.example/api/app/files/' + TOKEN, file.blob]);
+  });
+
+  it('gives a player an address of the own origin behind a ticket only', () => {
+    expect(originStream('https://a.example', '/api/app/files/' + TOKEN)).toBe('https://a.example/api/app/files/' + TOKEN);
+    expect(originStream('https://a.example', '//evil.example/x')).toBeNull();
+    expect(originStream('https://a.example', null)).toBeNull();
   });
 });
