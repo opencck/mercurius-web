@@ -5,8 +5,8 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, NoticeBar, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ShellMode } from '@opencck/mercurius-ui';
 import {
-  canGoBack, clearDrafts, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, useBack,
-  type BotLogin, type LoginCode, type Session,
+  canGoBack, clearDrafts, createAppWindow, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, useBack,
+  webWindowHost, type AppWindow, type BotLogin, type LoginCode, type Session,
 } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
 import type { Capabilities } from '@opencck/mercurius-ui/carrier';
@@ -64,12 +64,18 @@ const signedIn = ref(false);
 const waiting = ref(false);
 const busy = ref('');
 const signInNotice = ref('');
+// spec: brief/client-app.md#окна-приложения (main repository) — this page is a window of the app: the first one, or
+// another one opened from a menu (`?window=<id>`, kept in the address); not in the Mini App
+const windowHost = telegram ? null : webWindowHost();
+const windowQuery = windowHost === null || windowHost.id === 'main' ? '' : '?window=' + windowHost.id;
+const win = shallowRef<AppWindow | null>(null);
+
 /** a shortcut of the manifest opens the app in a view (`?view=console`); the address is cleaned right away */
 function startMode(): ShellMode {
   const query = new URLSearchParams(location.search);
   const asked = query.get('view');
   if (asked !== null || query.has('run')) {
-    history.replaceState(null, '', '/' + location.hash);
+    history.replaceState(null, '', '/' + windowQuery + location.hash);
   }
   const view = asked === 'console' || asked === 'manage' || asked === 'chat' ? asked : settings.state.view;
   // a run is shown over the chats or the consoles
@@ -127,12 +133,23 @@ function connect(d: Saved, code?: string): void {
     },
   });
   session.value = s;
+  win.value?.dispose();
+  win.value = windowHost === null ? null : createAppWindow({ session: s, host: windowHost, view: mode.value === 'console' ? 'console' : 'chat' });
   s.start(entrance);
 }
+
+// a window other than the first opens in the view kept for it
+watch(() => win.value?.self.value.view, (view) => {
+  if (view !== undefined && win.value?.main === false && mode.value !== 'manage' && view !== mode.value) {
+    mode.value = view;
+  }
+});
 
 async function forget(why = ''): Promise<void> {
   session.value?.stop();
   session.value = null;
+  win.value?.dispose();
+  win.value = null;
   images.clear();
   // drafts stay with the person who wrote them: the next one on this browser does not read them
   clearDrafts();
@@ -228,9 +245,13 @@ useBack(() => mode.value === 'manage', () => setMode(settings.state.view));
 
 function setMode(next: ShellMode): void {
   mode.value = next;
-  // the view of the chats chosen in the header is the one the device remembers; the management is not a view at start
+  // the view of the chats chosen in the header is the one the device remembers (the first window) or the window keeps;
+  // the management is not a view at start
   if (next !== 'manage') {
-    settings.set('view', next);
+    if (win.value === null || win.value.main) {
+      settings.set('view', next);
+    }
+    win.value?.update({ view: next });
   }
 }
 
@@ -342,9 +363,9 @@ onUnmounted(() => {
       <!-- the error of the session: a strip with room on every side, a passing one closes by itself -->
       <NoticeBar :text="session.error.value" :seconds="12" @close="session.error.value = ''" />
       <template v-if="!waiting">
-        <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" :download="download" :start-run="startRun" @started-run="startedRun" />
-        <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
-        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" :start-run="startRun" @started="startChat = null" @started-run="startedRun" />
+        <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" :download="download" :start-run="startRun" :win="win ?? undefined" @started-run="startedRun" />
+        <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" v-bind="win === null ? {} : { placeStore: win.place }" />
+        <ChatScreen v-else :session="session" :images="images" :open-link="openLink" :download="download" :start="startChat" :start-run="startRun" :win="win ?? undefined" @started="startChat = null" @started-run="startedRun" />
       </template>
     </AppShell>
   </UApp>
