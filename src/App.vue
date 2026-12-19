@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
+import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, NoticeBar, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ShellMode } from '@opencck/mercurius-ui';
 import {
   canGoBack, clearDrafts, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, useBack,
@@ -338,8 +338,9 @@ onUnmounted(() => {
       <template #settings>
         <p class="border-t border-default pt-3 text-xs text-muted" data-version>Mercurius web {{ version }}</p>
       </template>
-      <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="m-3" />
-      <UAlert v-if="session.error.value !== ''" color="neutral" variant="subtle" :description="session.error.value" close class="m-3" @update:open="session.error.value = ''" />
+      <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="mx-3 mt-3 w-auto" />
+      <!-- the error of the session: a strip with room on every side, a passing one closes by itself -->
+      <NoticeBar :text="session.error.value" :seconds="12" @close="session.error.value = ''" />
       <template v-if="!waiting">
         <ConsoleScreen v-if="mode === 'console'" :session="session" :images="images" :open-link="openLink" :download="download" :start-run="startRun" @started-run="startedRun" />
         <ManageScreen v-else-if="mode === 'manage'" :session="session" :open-link="openLink" />
