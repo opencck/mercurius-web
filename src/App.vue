@@ -387,9 +387,9 @@ onUnmounted(() => {
 <template>
   <UApp>
     <LinkConfirm :links="links" :question="t('openLink')" />
-    <div v-if="takeUpdate !== null" class="fixed inset-x-0 bottom-3 z-50 flex justify-center px-3" data-update>
+    <div v-if="takeUpdate !== null" class="pointer-events-none fixed inset-x-0 top-14 z-50 flex justify-center px-3" data-update>
       <UAlert
-        color="primary" variant="soft" icon="i-lucide-refresh-cw" :description="t('update')" class="max-w-md"
+        color="primary" variant="soft" icon="i-lucide-refresh-cw" :description="t('update')" class="pointer-events-auto max-w-md"
         :actions="[{ label: t('reload'), onClick: () => takeUpdate?.() }]" close @update:open="takeUpdate = null"
       />
     </div>
