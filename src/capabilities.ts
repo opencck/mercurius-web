@@ -6,8 +6,8 @@ import { NO_CAPABILITIES, type Capabilities } from '@opencck/mercurius-ui/carrie
  * The web app: installable as a PWA in a browser; in the Mini App the signed initData of Telegram signs in;
  * Telegram OpenID Connect only when the agent says it is on (`loginWays`).
  */
-export function webCapabilities(o: { miniApp: boolean; oidc: boolean }): Capabilities {
-  return { ...NO_CAPABILITIES, install: !o.miniApp, telegramInitData: o.miniApp, telegramOidc: o.oidc };
+export function webCapabilities(o: { miniApp: boolean; oidc: boolean; notifications?: boolean }): Capabilities {
+  return { ...NO_CAPABILITIES, install: !o.miniApp, systemNotifications: !o.miniApp && o.notifications === true, telegramInitData: o.miniApp, telegramOidc: o.oidc };
 }
 
 /** The ways to sign in this agent offers (`GET /web/login/ways`); all false when it does not say. */

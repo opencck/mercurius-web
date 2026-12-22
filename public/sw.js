@@ -25,6 +25,25 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// a pressed notification (a phone shows them through the worker): the app comes to the front and opens the chat
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const chat = event.notification.data === null || event.notification.data === undefined ? null : event.notification.data.chat;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async (windows) => {
+      const page = windows[0];
+      if (page === undefined) {
+        await self.clients.openWindow('/');
+        return;
+      }
+      await page.focus();
+      if (typeof chat === 'string') {
+        page.postMessage({ type: 'open-chat', chat });
+      }
+    }),
+  );
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()

@@ -2,10 +2,11 @@
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, NoticeBar, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
+import UButton from '@nuxt/ui/components/Button.vue';
+import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, NoticeBar, NoticeSettings, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ShellMode } from '@opencck/mercurius-ui';
 import {
-  canGoBack, clearDrafts, createAppWindow, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, useBack,
+  canGoBack, clearDrafts, createAppWindow, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, NOTICE_SETTINGS, titleWith, unreadAll, useBack, watchNotices,
   webWindowHost, type AppWindow, type BotLogin, type LoginCode, type Session,
 } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
@@ -16,6 +17,7 @@ import { deviceName, entranceOf, newDevice, webDial } from './identity.js';
 import { clear, clearOffline, load, offlineStore, save, savePending, takePending, type Saved } from './keystore.js';
 import type { OfflineStore } from '@opencck/mercurius-ui/app';
 import { askCode, initDataSlot, takeInitData } from './miniapp.js';
+import { badge, permissionOf, pressedChat, showNotice, watchFocus } from './notices.js';
 import { addressRun, forgetRun, startRunOf } from './start-run.js';
 import { inTelegram, launchOf, miniAppBridge, startChatOf, startMiniApp, tabLaunch, telegramUserOf } from './telegram.js';
 import { watchUpdates } from './update.js';
@@ -57,7 +59,7 @@ const launch = initDataSlot(initData);
 // a return from Telegram OpenID Connect: its number, taken from the address at once
 const loginResult = takeLoginResult(location, history);
 // what the agent offers is known once it answered: until then (and on any error) nothing of it
-const capabilities = ref<Capabilities>(webCapabilities({ miniApp: telegram, oidc: false }));
+const capabilities = ref<Capabilities>(webCapabilities({ miniApp: telegram, oidc: false, notifications: permissionOf(window) !== 'none' }));
 provide(CAPABILITIES, capabilities);
 
 const signedIn = ref(false);
@@ -93,6 +95,43 @@ let ways = { bot: false, oidc: false };
 const images = createImages((chat, file) => session.value!.fileUrl(chat, file), originFetch(origin), undefined,
   async (chat, file) => originStream(origin, await session.value!.streamUrl(chat, file)));
 const agent = computed(() => session.value?.agent.value ?? null);
+// spec: brief/client-app.md#уведомления-и-отметки (main repository) — what came while the person looks at another window
+const permission = ref(telegram ? 'none' as const : permissionOf(window));
+const focus = watchFocus({ hasFocus: () => document.hasFocus(), addEventListener: (k, fn) => window.addEventListener(k, fn), removeEventListener: (k, fn) => window.removeEventListener(k, fn) }, navigator.locks ?? null, () => session.value?.seen());
+const unread = computed(() => unreadAll(agent.value));
+watch(unread, (n) => {
+  document.title = titleWith(n, 'Mercurius');
+  badge(navigator, n);
+});
+async function allowNotices(): Promise<void> {
+  await Notification.requestPermission().catch(() => undefined);
+  permission.value = permissionOf(window);
+}
+function openNoticed(chat: string): void {
+  window.focus();
+  mode.value = 'chat';
+  startChat.value = chat;
+}
+const onWorkerMessage = (e: MessageEvent): void => {
+  const chat = pressedChat(e.data);
+  if (chat !== null) {
+    openNoticed(chat);
+  }
+};
+const stopNotices = watchNotices(agent, (n) => {
+  // the first window tells, and only while no window of the app is looked at
+  if (permission.value !== 'granted' || win.value?.main === false) {
+    return;
+  }
+  void focus.anywhere().then(async (looked) => {
+    if (!looked) {
+      await showNotice(n, {
+        create: (title, options) => new Notification(title, options),
+        worker: async () => await navigator.serviceWorker.getRegistration() ?? null,
+      }, openNoticed);
+    }
+  });
+}, () => ({ card: t('noticeCard'), finished: t('noticeFinished'), file: t('noticeFile'), agent: 'Mercurius' }), { wants: kind => settings.state[NOTICE_SETTINGS[kind]] === 'on' });
 const shellState = computed(() => (agent.value === null ? 'connecting' : agent.value.connection));
 
 /** the store of the session for work without the network: cleared through it, so it writes nothing after */
@@ -109,6 +148,7 @@ function connect(d: Saved, code?: string): void {
   offline = offlineStore();
   const s = createSession({
     server: origin,
+    looks: focus.looks,
     putFile: originPut(origin),
     offline,
     dial: webDial(d, () => enroll, (ready) => {
@@ -285,6 +325,7 @@ let stopMiniApp: (() => void) | null = null;
 
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
+  navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
   if (miniAppLaunch !== null) {
     stopMiniApp = startMiniApp(miniAppBridge(), miniAppLaunch, {
       setTheme: (theme) => settings.set('theme', theme),
@@ -296,7 +337,7 @@ onMounted(async () => {
     }, document.documentElement);
   }
   void loginWays(origin).then((offered) => {
-    capabilities.value = webCapabilities({ miniApp: telegram, oidc: offered.oidc });
+    capabilities.value = webCapabilities({ miniApp: telegram, oidc: offered.oidc, notifications: permissionOf(window) !== 'none' });
     // in the Mini App the signed initData signs in; the other ways are for a browser
     if (!telegram) {
       ways = offered;
@@ -334,6 +375,9 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  stopNotices();
+  focus.stop();
+  navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
   session.value?.stop();
   stopMiniApp?.();
   window.removeEventListener('beforeunload', beforeUnload);
@@ -357,6 +401,10 @@ onUnmounted(() => {
     </AppShell>
     <AppShell v-else :server="origin" :state="shellState" :mode="mode" :session="session" :open-link="openLink" @sign-out="forget()" @update:mode="setMode">
       <template #settings>
+        <NoticeSettings v-if="permission !== 'none'" :settings="settings">
+          <UButton v-if="permission === 'default'" size="xs" color="primary" variant="soft" icon="i-lucide-bell" class="self-start" data-allow-notices @click="allowNotices">{{ t('notices.allow') }}</UButton>
+          <p v-else-if="permission === 'denied'" class="text-xs text-warning" data-notices-blocked>{{ t('notices.blocked') }}</p>
+        </NoticeSettings>
         <p class="border-t border-default pt-3 text-xs text-muted" data-version>Mercurius web {{ version }}</p>
       </template>
       <UAlert v-if="waiting" color="warning" variant="subtle" :description="t('waiting')" class="mx-3 mt-3 w-auto" />
