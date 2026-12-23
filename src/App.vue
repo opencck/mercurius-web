@@ -6,7 +6,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { AppShell, CAPABILITIES, ChatScreen, ConsoleScreen, LinkConfirm, ManageScreen, NoticeBar, NoticeSettings, SignIn, t, TelegramSignIn, useLinkConfirm, useSettings } from '@opencck/mercurius-ui';
 import type { ShellMode } from '@opencck/mercurius-ui';
 import {
-  canGoBack, clearDrafts, createAppWindow, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, NOTICE_SETTINGS, titleWith, unreadAll, useBack, watchNotices,
+  canGoBack, clearDrafts, createAppWindow, createBotLogin, createImages, createSession, goBack, hasUnsaved, oidcResult, startOidc, takeLoginResult, NOTICE_SETTINGS, titleWith, unreadAll, unreadOfProject, useBack, watchNotices,
   webWindowHost, type AppWindow, type BotLogin, type LoginCode, type Session,
 } from '@opencck/mercurius-ui/app';
 import { parseInvite, type FileRef } from '@opencck/mercurius-ui/protocol';
@@ -101,8 +101,9 @@ const focus = watchFocus({ hasFocus: () => document.hasFocus(), addEventListener
 const unread = computed(() => unreadAll(agent.value));
 watch(unread, (n) => {
   document.title = titleWith(n, 'Mercurius');
-  badge(navigator, n);
 });
+// the icon of the installed app tells of the project chosen in the window
+watch(() => unreadOfProject(agent.value, win.value?.self.value.project ?? null), n => badge(navigator, n));
 async function allowNotices(): Promise<void> {
   await Notification.requestPermission().catch(() => undefined);
   permission.value = permissionOf(window);
