@@ -49,7 +49,7 @@ const miniAppLaunch = inTelegram(window, document.referrer) ? tabLaunch(initData
 const telegram = miniAppLaunch !== null;
 // the chat a link of the bot named (start_param of the initData); forgotten once the chat view used it
 const startChat = ref(telegram ? startChatOf(initData) : null);
-// the run a link under an answer in a messenger named, in the Mini App or in the address
+// the run or the tab of the browser a link in a messenger named, in the Mini App or in the address
 const startRun = ref(telegram ? startRunOf(initData) : addressRun(location.search, sessionStore));
 function startedRun(): void {
   startRun.value = null;
@@ -76,11 +76,11 @@ const win = shallowRef<AppWindow | null>(null);
 function startMode(): ShellMode {
   const query = new URLSearchParams(location.search);
   const asked = query.get('view');
-  if (asked !== null || query.has('run')) {
+  if (asked !== null || query.has('run') || query.has('tab')) {
     history.replaceState(null, '', '/' + windowQuery + location.hash);
   }
   const view = asked === 'console' || asked === 'manage' || asked === 'chat' ? asked : settings.state.view;
-  // a run is shown over the chats or the consoles
+  // a run or a tab of the browser is shown over the chats or the consoles
   return view === 'manage' && startRun.value !== null ? 'chat' : view;
 }
 const mode = ref<ShellMode>(startMode());

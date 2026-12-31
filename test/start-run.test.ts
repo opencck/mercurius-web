@@ -28,4 +28,15 @@ describe('a link to a run', () => {
     expect(addressRun('?run=<b>&step=2', store)).toBeNull();
     expect(addressRun('?run=7&step=x', null)).toEqual({ run: 7, step: null });
   });
+
+  // spec: brief/internet.md#ссылка-на-вкладку (main repository)
+  it('names a tab of the browser the same two ways', () => {
+    expect(startRunOf('start_param=tab_c12_a1b2c3')).toEqual({ place: 'c12', tab: 'a1b2c3' });
+    expect([startRunOf('start_param=tab_x_a1'), startRunOf('start_param=tab_p_')]).toEqual([null, null]);
+    const store = tab();
+    expect(addressRun('?tab=a1b2c3&ctx=p', store)).toEqual({ place: 'p', tab: 'a1b2c3' });
+    expect(addressRun('', store), 'back from signing in').toEqual({ place: 'p', tab: 'a1b2c3' });
+    forgetRun(store);
+    expect([addressRun('', store), addressRun('?tab=<b>&ctx=p', store)]).toEqual([null, null]);
+  });
 });
